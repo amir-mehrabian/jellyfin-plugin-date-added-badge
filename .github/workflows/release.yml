@@ -31,12 +31,13 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           dotnet build Jellyfin.Plugin.DateAddedBadge -c Release -p:Version="$version"
           zip -j "date-added-badge_$version.zip" Jellyfin.Plugin.DateAddedBadge/bin/Release/net10.0/Jellyfin.Plugin.DateAddedBadge.dll
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
+          notes="$(git for-each-ref "refs/tags/$GITHUB_REF_NAME" --format='%(contents)')"
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "$notes"
           gh release upload "$GITHUB_REF_NAME" "date-added-badge_$version.zip" --clobber
           checksum="$(md5sum "date-added-badge_$version.zip" | cut -d' ' -f1)"
-          jq --arg v "$version" --arg c "$checksum" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+          jq --arg n "$notes" --arg v "$version" --arg c "$checksum" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --arg u "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/date-added-badge_$version.zip" \
-            '.[0].versions = [{version: $v, changelog: "See the release notes on GitHub.", targetAbi: "12.3.0.0", sourceUrl: $u, checksum: $c, timestamp: $t}] + .[0].versions' \
+            '.[0].versions = [{version: $v, changelog: $n, targetAbi: "12.3.0.0", sourceUrl: $u, checksum: $c, timestamp: $t}] + .[0].versions' \
             manifest.json > manifest.new
           mv manifest.new manifest.json
           git config user.name "github-actions[bot]"

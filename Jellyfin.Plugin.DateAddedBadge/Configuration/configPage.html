@@ -7,6 +7,7 @@
         <div class="content-primary">
             <h2>Date Added Badge</h2>
             <form id="DateAddedBadgeForm">
+                <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="Enabled" /><span>Show date badges</span></label>
                 <h3>Show on</h3>
                 <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="ShowOnMovies" /><span>Movies</span></label>
                 <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="ShowOnSeries" /><span>Shows</span></label>
@@ -19,6 +20,20 @@
                         <option value="MonthDayYear">11/28/26</option>
                         <option value="DayMonthYear">28/11/26</option>
                         <option value="Iso">2026-11-28</option>
+                    </select>
+                </div>
+                <div class="selectContainer">
+                    <label class="selectLabel" for="Style">Style</label>
+                    <select is="emby-select" id="Style" class="emby-select-withcolor emby-select">
+                        <option value="Outline">White with black outline</option>
+                        <option value="Box">White on a dark box</option>
+                    </select>
+                </div>
+                <div class="selectContainer">
+                    <label class="selectLabel" for="Placement">Placement</label>
+                    <select is="emby-select" id="Placement" class="emby-select-withcolor emby-select">
+                        <option value="Smart">Smart: near the corner, tries to avoid poster text</option>
+                        <option value="Fixed">Fixed: always in the corner</option>
                     </select>
                 </div>
                 <div class="selectContainer">
@@ -45,8 +60,8 @@
     <script type="text/javascript">
         (function () {
             var pluginId = '7d0f4f0e-6c0b-4a35-9b0b-3f6a1c8e52d4';
-            var checkboxes = ['ShowOnMovies', 'ShowOnSeries', 'ShowOnSeasons', 'ShowOnEpisodes', 'ShowOnOtherVideos'];
-            var selects = ['DateFormat', 'Corner', 'Size'];
+            var checkboxes = ['Enabled', 'ShowOnMovies', 'ShowOnSeries', 'ShowOnSeasons', 'ShowOnEpisodes', 'ShowOnOtherVideos'];
+            var selects = ['DateFormat', 'Style', 'Placement', 'Corner', 'Size'];
             var page = document.querySelector('#DateAddedBadgePage');
 
             function onError() {

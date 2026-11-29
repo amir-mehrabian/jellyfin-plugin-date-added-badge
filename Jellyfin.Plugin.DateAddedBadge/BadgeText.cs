@@ -12,7 +12,7 @@ public static class BadgeText
     /// </summary>
     public static string? For(BaseItem? item, PluginConfiguration? config)
     {
-        if (item is null || config is null || !IsEnabled(item.GetBaseItemKind(), config))
+        if (item is null || config is not { Enabled: true } || !IsEnabled(item.GetBaseItemKind(), config))
         {
             return null;
         }

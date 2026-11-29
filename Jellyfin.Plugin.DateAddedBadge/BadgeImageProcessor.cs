@@ -108,7 +108,7 @@ public sealed class BadgeImageProcessor : IImageProcessor, IDisposable
     }
 
     private static string BadgeKey(string text, PluginConfiguration config)
-        => string.Create(CultureInfo.InvariantCulture, $"{BadgeRenderer.Version}|{text}|{config.Corner}|{config.Size}");
+        => string.Create(CultureInfo.InvariantCulture, $"{BadgeRenderer.Version}|{text}|{config.Corner}|{config.Size}|{config.Placement}|{config.Style}");
 
     private static string Hash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)).AsSpan(0, 16));
 
@@ -154,7 +154,7 @@ public sealed class BadgeImageProcessor : IImageProcessor, IDisposable
             {
                 if (!File.Exists(cachePath))
                 {
-                    var bytes = BadgeRenderer.Render(source.Path, text, format, options.Quality, config!.Corner, config.Size, posterCrop);
+                    var bytes = BadgeRenderer.Render(source.Path, text, format, options.Quality, config!, posterCrop, options.Image.Path);
                     if (bytes is null)
                     {
                         return source;

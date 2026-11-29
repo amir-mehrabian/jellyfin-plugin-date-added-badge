@@ -18,8 +18,11 @@ Requires Jellyfin 12.3. Built and tested against 12.3.0.
 
 | Setting | Default |
 |---|---|
+| Show date badges | On. Turn off to serve every poster without a badge, no restart needed |
 | Show on | Movies, shows, seasons (episodes and other videos are optional) |
 | Date format | `11/28/26` (also `28/11/26` and `2026-11-28`) |
+| Style | White with a black outline (also white on a dark box) |
+| Placement | Smart: near the corner, moved away from text-like detail (also fixed) |
 | Corner | Bottom left |
 | Size | Medium |
 
@@ -30,9 +33,10 @@ Requires Jellyfin 12.3. Built and tested against 12.3.0.
 - Items with a placeholder date (before 1971) get no badge.
 - The image tag changes with the badge, so clients fetch the new poster when the date or settings change. A screen that is already open may need a refresh.
 - Badged copies are stored in Jellyfin's cache folder, which Jellyfin cleans up itself.
-- To remove the badges, uninstall the plugin and restart.
+- Smart placement looks for busy detail. It does not read text or recognise faces, so it can occasionally miss or move for no reason.
+- To hide the badges, turn off **Show date badges**. To remove them for good, uninstall the plugin and restart.
 - Images Jellyfin serves as GIF, AVIF or another format than JPEG, PNG or WebP, animated images, images over 20 megapixels, and unprocessed images with EXIF rotation get no badge.
-- Clients that request images without an image tag may keep an old poster after you turn badges off.
+- Clients that request images without an image tag may keep an old poster after you turn badges off or switch settings back.
 - Views that crop the poster to a banner, or that use thumb images, may not show the badge.
 
 ## How it works

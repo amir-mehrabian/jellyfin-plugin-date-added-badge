@@ -10,11 +10,12 @@ namespace Jellyfin.Plugin.DateAddedBadge;
 public static class BadgeRenderer
 {
     /// <summary>Part of every cache key. Increase it when the drawing changes.</summary>
-    public const int Version = 1;
+    public const int Version = 2;
 
     private const float GlyphHeight = 10f;
     private const float GlyphSpacing = 2.6f;
     private const float StrokeWidth = 1.5f;
+    private const float OutlineWidth = 1.8f;
     private const long MaxPixels = 20_000_000;
 
     private static readonly Dictionary<char, (float Width, string Path)> _glyphs = new()
@@ -44,7 +45,7 @@ public static class BadgeRenderer
     /// <summary>
     /// Draws a badge on a copy of the image. Returns null when the image is of a kind that should be left alone.
     /// </summary>
-    public static byte[]? Render(string imagePath, string text, SKEncodedImageFormat format, int quality, BadgeCorner corner, BadgeSize size, bool posterCrop)
+    public static byte[]? Render(string imagePath, string text, SKEncodedImageFormat format, int quality, PluginConfiguration config, bool posterCrop, string? originalPath = null)
     {
         using var codec = SKCodec.Create(imagePath);
         if (codec is null
@@ -68,7 +69,7 @@ public static class BadgeRenderer
 
         using (var canvas = new SKCanvas(bitmap))
         {
-            Draw(canvas, info.Width, info.Height, text, corner, size, posterCrop);
+            Draw(canvas, bitmap, text, config, posterCrop, originalPath);
         }
 
         using var image = SKImage.FromBitmap(bitmap);
@@ -101,8 +102,38 @@ public static class BadgeRenderer
         return false;
     }
 
-    private static void Draw(SKCanvas canvas, int width, int height, string text, BadgeCorner corner, BadgeSize size, bool posterCrop)
+    /// <summary>Loads the untouched poster, or null when it cannot stand in for the served copy.</summary>
+    private static SKBitmap? LoadOriginal(string? path, int width, int height)
     {
+        if (path is null || !File.Exists(path))
+        {
+            return null;
+        }
+
+        using var codec = SKCodec.Create(path);
+        if (codec is null
+            || codec.EncodedOrigin != SKEncodedOrigin.TopLeft
+            || (long)codec.Info.Width * codec.Info.Height > MaxPixels
+            || Math.Abs(((float)codec.Info.Width / codec.Info.Height) - ((float)width / height)) > 0.02f * width / height)
+        {
+            return null;
+        }
+
+        var bitmap = new SKBitmap(new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
+        if (codec.GetPixels(bitmap.Info, bitmap.GetPixels()) == SKCodecResult.Success)
+        {
+            return bitmap;
+        }
+
+        bitmap.Dispose();
+        return null;
+    }
+
+    private static void Draw(SKCanvas canvas, SKBitmap bitmap, string text, PluginConfiguration config, bool posterCrop, string? originalPath)
+    {
+        var width = bitmap.Width;
+        var height = bitmap.Height;
+        var corner = config.Corner;
         var textWidth = -GlyphSpacing;
         foreach (var c in text)
         {
@@ -120,7 +151,7 @@ public static class BadgeRenderer
         // Stay inside the part of a wide image that is left after a centred 2:3 crop.
         var inset = posterCrop && width > reference ? (width - reference) / 2f : 0f;
 
-        var fraction = size switch
+        var fraction = config.Size switch
         {
             BadgeSize.Small => 0.38f,
             BadgeSize.Large => 0.66f,
@@ -137,11 +168,27 @@ public static class BadgeRenderer
             ? height * 0.03f
             : height - (height * 0.09f) - (BoxHeight * scale);
 
+        if (config.Placement == BadgePlacement.Smart)
+        {
+            var region = new SKRect(inset, 0, width - inset, height);
+            var preferred = SKRect.Create(left, top, boxWidth * scale, BoxHeight * scale);
+
+            // Every size and format of a poster is judged by the same picture, so the badge is in the same place in every client.
+            using var original = LoadOriginal(originalPath, width, height);
+            var judged = original ?? bitmap;
+            var toJudged = SKMatrix.CreateScale((float)judged.Width / width, (float)judged.Height / height);
+            var spot = BadgePlacer.Find(judged, toJudged.MapRect(region), toJudged.MapRect(preferred));
+            (left, top) = (spot.X * width / judged.Width, spot.Y * height / judged.Height);
+        }
+
         canvas.Translate(left, top);
         canvas.Scale(scale);
 
-        using var background = new SKPaint { Color = new SKColor(0, 0, 0, 190), IsAntialias = true };
-        canvas.DrawRoundRect(new SKRect(0, 0, boxWidth, BoxHeight), 4f, 4f, background);
+        if (config.Style == BadgeStyle.Box)
+        {
+            using var background = new SKPaint { Color = new SKColor(0, 0, 0, 190), IsAntialias = true };
+            canvas.DrawRoundRect(new SKRect(0, 0, boxWidth, BoxHeight), 4f, 4f, background);
+        }
 
         using var stroke = new SKPaint
         {
@@ -152,11 +199,20 @@ public static class BadgeRenderer
             StrokeCap = SKStrokeCap.Round,
             StrokeJoin = SKStrokeJoin.Round
         };
+        using var outline = stroke.Clone();
+        outline.Color = new SKColor(0, 0, 0, 230);
+        outline.StrokeWidth = StrokeWidth + OutlineWidth;
+
         canvas.Translate(PadX, PadY);
         foreach (var c in text)
         {
             var (glyphWidth, svg) = _glyphs[c];
             using var path = SKPath.ParseSvgPathData(svg);
+            if (config.Style == BadgeStyle.Outline)
+            {
+                canvas.DrawPath(path, outline);
+            }
+
             canvas.DrawPath(path, stroke);
             canvas.Translate(glyphWidth + GlyphSpacing, 0);
         }

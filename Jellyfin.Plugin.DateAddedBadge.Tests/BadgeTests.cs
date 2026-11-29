@@ -90,7 +90,7 @@ public sealed class BadgeTests : IDisposable
         {
             foreach (var size in Enum.GetValues<BadgeSize>())
             {
-                var bytes = BadgeRenderer.Render(path, "2026-11-28", format, 90, corner, size, false);
+                var bytes = BadgeRenderer.Render(path, "2026-11-28", format, 90, new() { Corner = corner, Size = size }, false);
                 using var codec = SKCodec.Create(new MemoryStream(bytes!));
                 Assert.Equal(format, codec.EncodedFormat);
                 Assert.Equal((width, height), (codec.Info.Width, codec.Info.Height));
@@ -106,7 +106,7 @@ public sealed class BadgeTests : IDisposable
     public void BadgeStaysInItsCorner(BadgeCorner corner, bool left, bool bottom)
     {
         var path = WriteImage(SKEncodedImageFormat.Png, 400, 600);
-        var bytes = BadgeRenderer.Render(path, "11/28/26", SKEncodedImageFormat.Png, 90, corner, BadgeSize.Medium, false);
+        var bytes = BadgeRenderer.Render(path, "11/28/26", SKEncodedImageFormat.Png, 90, new() { Placement = BadgePlacement.Fixed, Style = BadgeStyle.Box, Corner = corner, Size = BadgeSize.Medium }, false);
         using var before = SKBitmap.Decode(path);
         using var after = SKBitmap.Decode(bytes);
         int minX = 400, maxX = -1, minY = 600, maxY = -1;
@@ -134,7 +134,7 @@ public sealed class BadgeTests : IDisposable
     public void EveryGlyphParses(string text)
     {
         var path = WriteImage(SKEncodedImageFormat.Png, 400, 600);
-        Assert.NotNull(BadgeRenderer.Render(path, text, SKEncodedImageFormat.Png, 90, BadgeCorner.BottomLeft, BadgeSize.Large, false));
+        Assert.NotNull(BadgeRenderer.Render(path, text, SKEncodedImageFormat.Png, 90, new(), false));
     }
 
     [Fact]
@@ -220,6 +220,13 @@ public sealed class BadgeTests : IDisposable
         Assert.NotEqual(tag, processor.GetImageCacheTag(new Movie { DateCreated = _added.AddDays(-3) }, image));
         Assert.Equal("inner-tag", processor.GetImageCacheTag(movie, new ItemImageInfo { Type = ImageType.Backdrop, Path = "p" }));
         Assert.Equal("inner-tag", processor.GetImageCacheTag(new Episode { DateCreated = _added }, image));
+        _config.Style = BadgeStyle.Box;
+        Assert.NotEqual(tag, processor.GetImageCacheTag(movie, image));
+        _config.Style = BadgeStyle.Outline;
+        _config.Placement = BadgePlacement.Fixed;
+        Assert.NotEqual(tag, processor.GetImageCacheTag(movie, image));
+        _config.Placement = BadgePlacement.Smart;
+        Assert.Equal(tag, processor.GetImageCacheTag(movie, image));
         _config.Size = BadgeSize.Large;
         Assert.NotEqual(tag, processor.GetImageCacheTag(movie, image));
         _config.ShowOnMovies = false;
@@ -245,7 +252,7 @@ public sealed class BadgeTests : IDisposable
     public void WideImagesKeepTheBadgeInsideAPosterCrop(BadgeCorner corner)
     {
         var path = WriteImage(SKEncodedImageFormat.Png, 1600, 900);
-        var bytes = BadgeRenderer.Render(path, "11/28/26", SKEncodedImageFormat.Png, 90, corner, BadgeSize.Large, true);
+        var bytes = BadgeRenderer.Render(path, "11/28/26", SKEncodedImageFormat.Png, 90, new() { Corner = corner, Size = BadgeSize.Large }, true);
         using var before = SKBitmap.Decode(path);
         using var after = SKBitmap.Decode(bytes);
         var changed = 0;
@@ -265,13 +272,192 @@ public sealed class BadgeTests : IDisposable
     }
 
     [Fact]
+    public void SmartPlacementAvoidsStripesButStaysPutOnPlainPosters()
+    {
+        var preferred = SKRect.Create(16, 490, 208, 56);
+        var region = new SKRect(0, 0, 400, 600);
+        using var bitmap = new SKBitmap(400, 600);
+        bitmap.Erase(new SKColor(120, 60, 60));
+        Assert.Equal(preferred.Location, BadgePlacer.Find(bitmap, region, preferred));
+
+        using (var canvas = new SKCanvas(bitmap))
+        using (var paint = new SKPaint { Color = SKColors.White })
+        {
+            for (var x = 0; x < 400; x += 16)
+            {
+                canvas.DrawRect(x, 480, 6, 100, paint);
+            }
+        }
+
+        var spot = BadgePlacer.Find(bitmap, region, preferred);
+        Assert.True(spot.Y + 56 <= 480, $"still on the stripes at {spot.Y}");
+        Assert.InRange(spot.Y, 330, 480);
+        Assert.Equal(preferred.Left, spot.X, 1f);
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(1, 900)]
+    [InlineData(3000, 2)]
+    [InlineData(5, 7)]
+    public void ExtremeImagesDoNotThrow(int width, int height)
+    {
+        var path = WriteImage(SKEncodedImageFormat.Png, width, height);
+        foreach (var corner in Enum.GetValues<BadgeCorner>())
+        {
+            Assert.NotNull(BadgeRenderer.Render(path, "11/28/26", SKEncodedImageFormat.Png, 90, new() { Corner = corner }, true));
+        }
+    }
+
+    [Theory]
+    [InlineData(6)]
+    [InlineData(20)]
+    [InlineData(40)]
+    public void SmartPlacementSeesThickStrokes(int stroke)
+    {
+        using var bitmap = new SKBitmap(400, 600);
+        bitmap.Erase(new SKColor(20, 20, 30));
+        using (var canvas = new SKCanvas(bitmap))
+        using (var paint = new SKPaint { Color = SKColors.White })
+        {
+            for (var x = 0; x < 400; x += stroke * 2)
+            {
+                canvas.DrawRect(x, 480, stroke, 100, paint);
+            }
+        }
+
+        Assert.True(BadgePlacer.Find(bitmap, new SKRect(0, 0, 400, 600), SKRect.Create(16, 490, 208, 56)).Y + 56 <= 490);
+    }
+
+    [Theory]
+    [InlineData(BadgeCorner.TopLeft)]
+    [InlineData(BadgeCorner.TopRight)]
+    public void SmartPlacementDoesNotCrossToTheOtherTopCorner(BadgeCorner corner)
+    {
+        var left = corner == BadgeCorner.TopLeft;
+        using var bitmap = new SKBitmap(400, 600);
+        bitmap.Erase(new SKColor(20, 20, 30));
+        using (var canvas = new SKCanvas(bitmap))
+        using (var paint = new SKPaint { Color = SKColors.White })
+        {
+            for (var x = left ? 0 : 170; x < (left ? 230 : 400); x += 16)
+            {
+                canvas.DrawRect(x, 0, 6, 600, paint);
+            }
+        }
+
+        var spot = BadgePlacer.Find(bitmap, new SKRect(0, 0, 400, 600), SKRect.Create(left ? 16 : 176, 18, 208, 56));
+        Assert.True(left ? spot.X < 170 : spot.X > 90, $"crossed to {spot.X}");
+    }
+
+    [Fact]
+    public void PlacementIsTheSameAtEverySizeAndFormat()
+    {
+        // Busy and borderline on purpose: judged on their own, the copies would disagree.
+        var original = Path.Combine(_dir, "original.png");
+        using var big = new SKBitmap(680, 1000);
+        var random = new Random(5);
+        using (var canvas = new SKCanvas(big))
+        using (var paint = new SKPaint())
+        {
+            canvas.Clear(new SKColor(70, 60, 60));
+            for (var i = 0; i < 900; i++)
+            {
+                paint.Color = new SKColor((byte)random.Next(256), (byte)random.Next(256), (byte)random.Next(256));
+                canvas.DrawCircle(random.Next(680), random.Next(1000), random.Next(2, 14), paint);
+            }
+        }
+
+        File.WriteAllBytes(original, SKImage.FromBitmap(big).Encode(SKEncodedImageFormat.Png, 100).ToArray());
+        var spots = new List<(float X, float Y)>();
+        foreach (var width in new[] { 100, 200, 267, 300, 400, 680 })
+        {
+            foreach (var format in new[] { SKEncodedImageFormat.Jpeg, SKEncodedImageFormat.Webp })
+            {
+                var height = (int)MathF.Round(width * 1000f / 680);
+                using var small = big.Resize(new SKImageInfo(width, height), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+                var path = Path.Combine(_dir, $"{width}.{format}");
+                File.WriteAllBytes(path, SKImage.FromBitmap(small).Encode(format, 90).ToArray());
+                var box = new PluginConfiguration { Style = BadgeStyle.Box, Size = BadgeSize.Large };
+                using var after = SKBitmap.Decode(BadgeRenderer.Render(path, "11/28/26", SKEncodedImageFormat.Png, 90, box, true, original));
+                using var before = SKBitmap.Decode(path);
+                float minX = width, minY = height;
+                for (var y = 0; y < height; y++)
+                {
+                    for (var x = 0; x < width; x++)
+                    {
+                        if (Math.Abs(before.GetPixel(x, y).Green - after.GetPixel(x, y).Green) > 25)
+                        {
+                            (minX, minY) = (Math.Min(minX, x), Math.Min(minY, y));
+                        }
+                    }
+                }
+
+                spots.Add((minX / width, minY / height));
+            }
+        }
+
+        Assert.All(spots, s =>
+        {
+            Assert.Equal(spots[^1].X, s.X, 0.04f);
+            Assert.Equal(spots[^1].Y, s.Y, 0.03f);
+        });
+    }
+
+    [Fact]
+    public void PlacementOfAVectorPatternIsTheSameAtTwoSizes()
+    {
+        SKPoint At(int width)
+        {
+            var scale = width / 400f;
+            using var bitmap = new SKBitmap(width, width * 3 / 2);
+            bitmap.Erase(new SKColor(40, 40, 60));
+            using var canvas = new SKCanvas(bitmap);
+            using var paint = new SKPaint { Color = SKColors.White, IsAntialias = true };
+            canvas.Scale(scale);
+            for (var x = 0; x < 400; x += 24)
+            {
+                canvas.DrawRect(x, 470, 9, 110, paint);
+            }
+
+            var spot = BadgePlacer.Find(bitmap, new SKRect(0, 0, width, width * 1.5f), SKRect.Create(16 * scale, 490 * scale, 208 * scale, 56 * scale));
+            return new SKPoint(spot.X / scale, spot.Y / scale);
+        }
+
+        Assert.True(Math.Abs(At(200).Y - At(1000).Y) <= 16);
+        Assert.Equal(At(200).X, At(1000).X, 1f);
+    }
+
+    [Fact]
+    public void OldSettingsFileGetsTheNewDefaults()
+    {
+        var serializer = new System.Xml.Serialization.XmlSerializer(typeof(PluginConfiguration));
+        var config = (PluginConfiguration)serializer.Deserialize(new StringReader("<PluginConfiguration><Corner>TopLeft</Corner></PluginConfiguration>"))!;
+        Assert.True(config.Enabled);
+        Assert.Equal((BadgeCorner.TopLeft, BadgeStyle.Outline, BadgePlacement.Smart), (config.Corner, config.Style, config.Placement));
+    }
+
+    [Fact]
     public void AnimatedPngIsLeftAlone()
     {
         var png = File.ReadAllBytes(WriteImage(SKEncodedImageFormat.Png, 40, 60));
         byte[] chunk = [0, 0, 0, 8, .. "acTL"u8, 0, 0, 0, 2, 0, 0, 0, 0, 0xF3, 0x8D, 0x93, 0x70];
         var path = Path.Combine(_dir, "a.png");
         File.WriteAllBytes(path, [.. png[..33], .. chunk, .. png[33..]]);
-        Assert.Null(BadgeRenderer.Render(path, "11/28/26", SKEncodedImageFormat.Png, 90, BadgeCorner.BottomLeft, BadgeSize.Medium, true));
+        Assert.Null(BadgeRenderer.Render(path, "11/28/26", SKEncodedImageFormat.Png, 90, new(), true));
+    }
+
+    [Fact]
+    public async Task SwitchedOffMeansTheServersOwnImageAndTag()
+    {
+        var path = WriteImage(SKEncodedImageFormat.Jpeg, 400, 600);
+        using var processor = Create();
+        _config.Enabled = false;
+        var image = new ItemImageInfo { Type = ImageType.Primary, Path = "p" };
+        Assert.Equal("inner-tag", processor.GetImageCacheTag(new Movie { DateCreated = _added }, image));
+        Assert.Equal(path, (await processor.ProcessImage(Options(path))).Path);
+        _config.Enabled = true;
+        Assert.NotEqual(path, (await processor.ProcessImage(Options(path))).Path);
     }
 
     [Fact]

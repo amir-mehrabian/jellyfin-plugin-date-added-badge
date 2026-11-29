@@ -17,6 +17,24 @@ public enum BadgeSize
     Large
 }
 
+public enum BadgeStyle
+{
+    /// <summary>White text with a thin black outline.</summary>
+    Outline,
+
+    /// <summary>White text on a dark box.</summary>
+    Box
+}
+
+public enum BadgePlacement
+{
+    /// <summary>Near the chosen corner, moved away from text on the poster.</summary>
+    Smart,
+
+    /// <summary>Always in the chosen corner.</summary>
+    Fixed
+}
+
 public enum BadgeDateFormat
 {
     /// <summary>11/28/26.</summary>
@@ -31,6 +49,9 @@ public enum BadgeDateFormat
 
 public class PluginConfiguration : BasePluginConfiguration
 {
+    /// <summary>Gets or sets a value indicating whether any badge is drawn at all.</summary>
+    public bool Enabled { get; set; } = true;
+
     public bool ShowOnMovies { get; set; } = true;
 
     public bool ShowOnSeries { get; set; } = true;
@@ -44,6 +65,10 @@ public class PluginConfiguration : BasePluginConfiguration
     public BadgeDateFormat DateFormat { get; set; } = BadgeDateFormat.MonthDayYear;
 
     public BadgeCorner Corner { get; set; } = BadgeCorner.BottomLeft;
+
+    public BadgePlacement Placement { get; set; } = BadgePlacement.Smart;
+
+    public BadgeStyle Style { get; set; } = BadgeStyle.Outline;
 
     public BadgeSize Size { get; set; } = BadgeSize.Medium;
 }
