@@ -1,0 +1,11 @@
+[
+  {
+    "guid": "7d0f4f0e-6c0b-4a35-9b0b-3f6a1c8e52d4",
+    "name": "Date Added Badge",
+    "overview": "Shows the date added on posters",
+    "description": "Draws the date an item was added to the library on its poster, in every client that uses server images. Poster files are never modified.",
+    "owner": "amir-mehrabian",
+    "category": "General",
+    "versions": []
+  }
+]

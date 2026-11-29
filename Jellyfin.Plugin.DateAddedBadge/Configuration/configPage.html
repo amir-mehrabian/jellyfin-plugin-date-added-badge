@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html>
+<head><title>Date Added Badge</title></head>
+<body>
+<div id="DateAddedBadgePage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary">
+            <h2>Date Added Badge</h2>
+            <form id="DateAddedBadgeForm">
+                <h3>Show on</h3>
+                <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="ShowOnMovies" /><span>Movies</span></label>
+                <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="ShowOnSeries" /><span>Shows</span></label>
+                <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="ShowOnSeasons" /><span>Seasons</span></label>
+                <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="ShowOnEpisodes" /><span>Episodes</span></label>
+                <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="ShowOnOtherVideos" /><span>Music videos and other videos</span></label>
+                <div class="selectContainer">
+                    <label class="selectLabel" for="DateFormat">Date format</label>
+                    <select is="emby-select" id="DateFormat" class="emby-select-withcolor emby-select">
+                        <option value="MonthDayYear">11/28/26</option>
+                        <option value="DayMonthYear">28/11/26</option>
+                        <option value="Iso">2026-11-28</option>
+                    </select>
+                </div>
+                <div class="selectContainer">
+                    <label class="selectLabel" for="Corner">Corner</label>
+                    <select is="emby-select" id="Corner" class="emby-select-withcolor emby-select">
+                        <option value="BottomLeft">Bottom left</option>
+                        <option value="BottomRight">Bottom right</option>
+                        <option value="TopLeft">Top left</option>
+                        <option value="TopRight">Top right</option>
+                    </select>
+                </div>
+                <div class="selectContainer">
+                    <label class="selectLabel" for="Size">Size</label>
+                    <select is="emby-select" id="Size" class="emby-select-withcolor emby-select">
+                        <option value="Small">Small</option>
+                        <option value="Medium">Medium</option>
+                        <option value="Large">Large</option>
+                    </select>
+                </div>
+                <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>Save</span></button>
+            </form>
+        </div>
+    </div>
+    <script type="text/javascript">
+        (function () {
+            var pluginId = '7d0f4f0e-6c0b-4a35-9b0b-3f6a1c8e52d4';
+            var checkboxes = ['ShowOnMovies', 'ShowOnSeries', 'ShowOnSeasons', 'ShowOnEpisodes', 'ShowOnOtherVideos'];
+            var selects = ['DateFormat', 'Corner', 'Size'];
+            var page = document.querySelector('#DateAddedBadgePage');
+
+            function onError() {
+                Dashboard.hideLoadingMsg();
+                Dashboard.alert('Could not load or save the settings.');
+            }
+
+            page.addEventListener('pageshow', function () {
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    checkboxes.forEach(function (id) { page.querySelector('#' + id).checked = config[id]; });
+                    selects.forEach(function (id) { page.querySelector('#' + id).value = config[id]; });
+                    Dashboard.hideLoadingMsg();
+                }).catch(onError);
+            });
+
+            page.querySelector('#DateAddedBadgeForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    checkboxes.forEach(function (id) { config[id] = page.querySelector('#' + id).checked; });
+                    selects.forEach(function (id) { config[id] = page.querySelector('#' + id).value; });
+                    return ApiClient.updatePluginConfiguration(pluginId, config);
+                }).then(Dashboard.processPluginConfigurationUpdateResult).catch(onError);
+                return false;
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>

@@ -1,0 +1,45 @@
+name: Release
+on:
+  push:
+    tags: ['v*.*.*.*']
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Check the tag
+        run: |
+          # Jellyfin cannot parse anything but plain four-part versions, and one bad entry breaks the whole catalog.
+          [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){3}$ ]]
+          git fetch --tags --force
+          test "$(git rev-parse "$GITHUB_REF_NAME^{commit}")" = "$(git rev-parse HEAD)"
+          ! jq -e --arg v "${GITHUB_REF_NAME#v}" 'any(.[0].versions[]; .version == $v)' manifest.json
+      - run: dotnet test Jellyfin.Plugin.DateAddedBadge.Tests -c Release
+      - name: Build, release and update the manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          dotnet build Jellyfin.Plugin.DateAddedBadge -c Release -p:Version="$version"
+          zip -j "date-added-badge_$version.zip" Jellyfin.Plugin.DateAddedBadge/bin/Release/net10.0/Jellyfin.Plugin.DateAddedBadge.dll
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" "date-added-badge_$version.zip" --clobber
+          checksum="$(md5sum "date-added-badge_$version.zip" | cut -d' ' -f1)"
+          jq --arg v "$version" --arg c "$checksum" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg u "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/date-added-badge_$version.zip" \
+            '.[0].versions = [{version: $v, changelog: "See the release notes on GitHub.", targetAbi: "12.3.0.0", sourceUrl: $u, checksum: $c, timestamp: $t}] + .[0].versions' \
+            manifest.json > manifest.new
+          mv manifest.new manifest.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Add $version to the manifest" manifest.json
+          git push origin HEAD:main

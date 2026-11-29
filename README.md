@@ -1,0 +1,53 @@
+# Date Added Badge for Jellyfin
+
+Shows the date an item was added to your library on its poster, for example `11/28/26`.
+
+The badge is drawn by the server as the poster is sent, so it appears in clients that use server images, including the web client and the Android TV app, without changing those clients. Your poster files are never modified.
+
+## Install
+
+1. In Jellyfin, open **Dashboard > Plugins > Repositories** (or **Manage Repositories**) and add:
+
+   `https://raw.githubusercontent.com/amir-mehrabian/jellyfin-plugin-date-added-badge/main/manifest.json`
+2. Install **Date Added Badge** from the catalog.
+3. Restart Jellyfin.
+
+Requires Jellyfin 12.3. Built and tested against 12.3.0.
+
+## Settings
+
+| Setting | Default |
+|---|---|
+| Show on | Movies, shows, seasons (episodes and other videos are optional) |
+| Date format | `11/28/26` (also `28/11/26` and `2026-11-28`) |
+| Corner | Bottom left |
+| Size | Medium |
+
+## Good to know
+
+- The date is Jellyfin's own **Date added**, shown in the server's time zone (in Docker, set `TZ`). Whether that is the file date or the scan date depends on your library settings.
+- A show's date is the show's own date added, not its newest episode's. With file dates enabled, Jellyfin may move it when the folder changes.
+- Items with a placeholder date (before 1971) get no badge.
+- The image tag changes with the badge, so clients fetch the new poster when the date or settings change. A screen that is already open may need a refresh.
+- Badged copies are stored in Jellyfin's cache folder, which Jellyfin cleans up itself.
+- To remove the badges, uninstall the plugin and restart.
+- Images Jellyfin serves as GIF, AVIF or another format than JPEG, PNG or WebP, animated images, images over 20 megapixels, and unprocessed images with EXIF rotation get no badge.
+- Clients that request images without an image tag may keep an old poster after you turn badges off.
+- Views that crop the poster to a banner, or that use thumb images, may not show the badge.
+
+## How it works
+
+The plugin wraps Jellyfin's `IImageProcessor` service. It passes every call to the original, then draws on primary images and extends their cache tag. If drawing fails, the original image is served.
+
+## Build
+
+```
+dotnet test Jellyfin.Plugin.DateAddedBadge.Tests
+dotnet build Jellyfin.Plugin.DateAddedBadge -c Release
+```
+
+Pushing a tag such as `v1.0.0.0` builds the release and adds it to `manifest.json`.
+
+## License
+
+The source is [0BSD](LICENSE): use it for anything, with no conditions, not even attribution. Jellyfin's own libraries, which the plugin links to and does not include, are GPL-3.0; distributing a combined work may bring their terms with it.
