@@ -10,10 +10,12 @@ namespace Jellyfin.Plugin.DateAddedBadge;
 public static class BadgeRenderer
 {
     /// <summary>Part of every cache key. Increase it when the drawing changes.</summary>
-    public const int Version = 2;
+    public const int Version = 3;
 
     private const float GlyphHeight = 10f;
     private const float GlyphSpacing = 2.6f;
+    private const float LineSpacing = 4.4f;
+    private const float SecondLineScale = 0.8f;
     private const float StrokeWidth = 1.5f;
     private const float OutlineWidth = 1.8f;
     private const long MaxPixels = 20_000_000;
@@ -31,7 +33,10 @@ public static class BadgeRenderer
         ['8'] = (6f, "M3 0 C4.5 0 5.5 0.9 5.5 2.3 C5.5 3.7 4.5 4.6 3 4.6 C1.5 4.6 0.5 3.7 0.5 2.3 C0.5 0.9 1.5 0 3 0 Z M3 4.6 C4.8 4.6 6 5.7 6 7.3 C6 8.9 4.8 10 3 10 C1.2 10 0 8.9 0 7.3 C0 5.7 1.2 4.6 3 4.6 Z"),
         ['9'] = (6f, "M0.7 9.1 C1.3 9.7 2 10 2.8 10 C4.8 10 6 8 6 4.5 C6 1.6 4.8 0 3 0 C1.3 0 0 1.3 0 3.1 C0 4.9 1.2 6.1 2.9 6.1 C4.4 6.1 5.6 5.2 6 3.8"),
         ['/'] = (4f, "M0 11 L4 -1"),
-        ['-'] = (3.5f, "M0 5 L3.5 5")
+        ['-'] = (3.5f, "M0 5 L3.5 5"),
+        ['h'] = (5f, "M0 0 L0 10 M0 6.4 C0.5 4.8 1.5 4 2.7 4 C4.2 4 5 5 5 6.6 L5 10"),
+        ['m'] = (8f, "M0 4 L0 10 M0 6.2 C0.4 4.8 1.2 4 2.2 4 C3.4 4 4 4.8 4 6.2 L4 10 M4 6.2 C4.4 4.8 5.2 4 6.2 4 C7.4 4 8 4.8 8 6.2 L8 10"),
+        [' '] = (1f, string.Empty)
     };
 
     public static SKEncodedImageFormat? FormatForMimeType(string? mimeType) => mimeType?.ToLowerInvariant() switch
@@ -134,16 +139,19 @@ public static class BadgeRenderer
         var width = bitmap.Width;
         var height = bitmap.Height;
         var corner = config.Corner;
-        var textWidth = -GlyphSpacing;
-        foreach (var c in text)
-        {
-            textWidth += _glyphs[c].Width + GlyphSpacing;
-        }
+        var lines = text.Split('\n');
+
+        // The second line is secondary: smaller, so the badge covers less of the poster.
+        float LineScale(int line) => line == 0 ? 1f : SecondLineScale;
+        var textWidth = lines.Select((line, i) => LineWidth(line) * LineScale(i)).Max();
 
         const float PadX = 4f;
         const float PadY = 3.6f;
         var boxWidth = textWidth + (2 * PadX);
-        const float BoxHeight = GlyphHeight + (2 * PadY);
+        var boxHeight = GlyphHeight + ((lines.Length - 1) * ((GlyphHeight * SecondLineScale) + LineSpacing)) + (2 * PadY);
+
+        // A duration on its own is drawn at the size of a date, not stretched to the width of one.
+        var sizingWidth = Math.Max(boxWidth, LineWidth("00/00/00") + (2 * PadX));
 
         // Measure against a 2:3 poster so landscape images get a badge of similar height.
         var reference = Math.Min(width, height * 2f / 3f);
@@ -157,7 +165,7 @@ public static class BadgeRenderer
             BadgeSize.Large => 0.66f,
             _ => 0.52f
         };
-        var scale = Math.Min(reference * fraction / boxWidth, Math.Min((width - (2 * inset)) * 0.92f / boxWidth, height * 0.5f / BoxHeight));
+        var scale = Math.Min(reference * fraction / sizingWidth, Math.Min((width - (2 * inset)) * 0.92f / sizingWidth, height * 0.5f / boxHeight));
 
         // The bottom margin is larger to clear the progress bar that clients draw over the poster.
         var marginX = inset + ((width - (2 * inset)) * 0.04f);
@@ -166,12 +174,12 @@ public static class BadgeRenderer
             : width - marginX - (boxWidth * scale);
         var top = corner is BadgeCorner.TopLeft or BadgeCorner.TopRight
             ? height * 0.03f
-            : height - (height * 0.09f) - (BoxHeight * scale);
+            : height - (height * 0.09f) - (boxHeight * scale);
 
         if (config.Placement == BadgePlacement.Smart)
         {
             var region = new SKRect(inset, 0, width - inset, height);
-            var preferred = SKRect.Create(left, top, boxWidth * scale, BoxHeight * scale);
+            var preferred = SKRect.Create(left, top, boxWidth * scale, boxHeight * scale);
 
             // Every size and format of a poster is judged by the same picture, so the badge is in the same place in every client.
             using var original = LoadOriginal(originalPath, width, height);
@@ -181,13 +189,17 @@ public static class BadgeRenderer
             (left, top) = (spot.X * width / judged.Width, spot.Y * height / judged.Height);
         }
 
+        // Lines of different width line up with the side of the poster that the badge is on.
+        var offCentre = left + (boxWidth * scale / 2f) - (width / 2f);
+        var align = Math.Abs(offCentre) < (width - (2 * inset)) * 0.02f ? 0.5f : offCentre < 0 ? 0f : 1f;
+
         canvas.Translate(left, top);
         canvas.Scale(scale);
 
         if (config.Style == BadgeStyle.Box)
         {
             using var background = new SKPaint { Color = new SKColor(0, 0, 0, 190), IsAntialias = true };
-            canvas.DrawRoundRect(new SKRect(0, 0, boxWidth, BoxHeight), 4f, 4f, background);
+            canvas.DrawRoundRect(new SKRect(0, 0, boxWidth, boxHeight), 4f, 4f, background);
         }
 
         using var stroke = new SKPaint
@@ -204,17 +216,27 @@ public static class BadgeRenderer
         outline.StrokeWidth = StrokeWidth + OutlineWidth;
 
         canvas.Translate(PadX, PadY);
-        foreach (var c in text)
+        for (var i = 0; i < lines.Length; i++)
         {
-            var (glyphWidth, svg) = _glyphs[c];
-            using var path = SKPath.ParseSvgPathData(svg);
-            if (config.Style == BadgeStyle.Outline)
+            canvas.Save();
+            canvas.Translate((textWidth - (LineWidth(lines[i]) * LineScale(i))) * align, i * (GlyphHeight + LineSpacing));
+            canvas.Scale(LineScale(i));
+            foreach (var c in lines[i])
             {
-                canvas.DrawPath(path, outline);
+                var (glyphWidth, svg) = _glyphs[c];
+                using var path = SKPath.ParseSvgPathData(svg);
+                if (config.Style == BadgeStyle.Outline)
+                {
+                    canvas.DrawPath(path, outline);
+                }
+
+                canvas.DrawPath(path, stroke);
+                canvas.Translate(glyphWidth + GlyphSpacing, 0);
             }
 
-            canvas.DrawPath(path, stroke);
-            canvas.Translate(glyphWidth + GlyphSpacing, 0);
+            canvas.Restore();
         }
     }
+
+    private static float LineWidth(string line) => line.Sum(c => _glyphs[c].Width + GlyphSpacing) - GlyphSpacing;
 }

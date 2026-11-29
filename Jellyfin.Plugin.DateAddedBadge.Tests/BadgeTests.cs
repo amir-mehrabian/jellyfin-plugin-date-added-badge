@@ -131,6 +131,8 @@ public sealed class BadgeTests : IDisposable
     [Theory]
     [InlineData("0123456789")]
     [InlineData("/-")]
+    [InlineData("hm 1")]
+    [InlineData("11/28/26\n2h 5m")]
     public void EveryGlyphParses(string text)
     {
         var path = WriteImage(SKEncodedImageFormat.Png, 400, 600);
@@ -458,6 +460,75 @@ public sealed class BadgeTests : IDisposable
         Assert.Equal(path, (await processor.ProcessImage(Options(path))).Path);
         _config.Enabled = true;
         Assert.NotEqual(path, (await processor.ProcessImage(Options(path))).Path);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(0L, null)]
+    [InlineData(-5L, null)]
+    [InlineData(10L, "1m")]
+    [InlineData(59L * 60, "59m")]
+    [InlineData((59L * 60) + 40, "1h 0m")]
+    [InlineData(125L * 60, "2h 5m")]
+    [InlineData(700L * 60, "11h 40m")]
+    [InlineData(150L, "3m")]
+    [InlineData(100L * 3600, null)]
+    public void DurationFormat(long? seconds, string? expected)
+        => Assert.Equal(expected, BadgeText.FormatDuration(seconds * TimeSpan.TicksPerSecond));
+
+    [Fact]
+    public void DurationOnlyOnFilesAndOnlyWhenOn()
+    {
+        var ticks = TimeSpan.FromMinutes(125).Ticks;
+        var movie = new Movie { DateCreated = _added, RunTimeTicks = ticks };
+        Assert.EndsWith("\n2h 5m", BadgeText.For(movie, _config));
+        Assert.DoesNotContain("\n", BadgeText.For(new Series { DateCreated = _added, RunTimeTicks = ticks }, _config));
+        Assert.DoesNotContain("\n", BadgeText.For(new Season { DateCreated = _added, RunTimeTicks = ticks }, _config));
+        Assert.Equal("2h 5m", BadgeText.For(new Movie { RunTimeTicks = ticks }, _config));
+        _config.ShowOnEpisodes = true;
+        Assert.EndsWith("\n2h 5m", BadgeText.For(new Episode { DateCreated = _added, RunTimeTicks = ticks }, _config));
+
+        using var processor = Create();
+        var image = new ItemImageInfo { Type = ImageType.Primary, Path = "p" };
+        var tag = processor.GetImageCacheTag(movie, image);
+        movie.RunTimeTicks += TimeSpan.TicksPerHour;
+        Assert.NotEqual(tag, processor.GetImageCacheTag(movie, image));
+        _config.ShowDuration = false;
+        Assert.DoesNotContain("\n", BadgeText.For(movie, _config));
+        Assert.Null(BadgeText.For(new Movie { RunTimeTicks = ticks }, _config));
+    }
+
+    [Theory]
+    [InlineData("11/28/26\n2h 5m")]
+    [InlineData("11/28/26\n11h 40m")]
+    [InlineData("2026-11-28\n100h 59m")]
+    [InlineData("9m")]
+    public void LinesStayInsideTheImage(string text)
+    {
+        foreach (var (width, height) in new[] { (400, 600), (640, 360), (60, 90), (1000, 100), (30, 600) })
+        {
+            var path = WriteImage(SKEncodedImageFormat.Png, width, height);
+            foreach (var corner in Enum.GetValues<BadgeCorner>())
+            {
+                foreach (var size in Enum.GetValues<BadgeSize>())
+                {
+                    var bytes = BadgeRenderer.Render(path, text, SKEncodedImageFormat.Png, 90, new() { Corner = corner, Size = size }, false);
+                    using var bitmap = SKBitmap.Decode(bytes);
+                    var plain = new SKColor(120, 60, 60);
+                    for (var x = 0; x < width; x++)
+                    {
+                        Assert.True(Math.Abs(plain.Red - bitmap.GetPixel(x, 0).Red) <= 8, $"top {width}x{height} {corner} {size} x={x} {bitmap.GetPixel(x, 0)}");
+                        Assert.True(Math.Abs(plain.Red - bitmap.GetPixel(x, height - 1).Red) <= 8, $"bottom {width}x{height} {corner} {size} x={x} {bitmap.GetPixel(x, height - 1)}");
+                    }
+
+                    for (var y = 0; y < height; y++)
+                    {
+                        Assert.True(Math.Abs(plain.Red - bitmap.GetPixel(0, y).Red) <= 8, $"left {width}x{height} {corner} {size} y={y} {bitmap.GetPixel(0, y)}");
+                        Assert.True(Math.Abs(plain.Red - bitmap.GetPixel(width - 1, y).Red) <= 8, $"right {width}x{height} {corner} {size} y={y} {bitmap.GetPixel(width - 1, y)}");
+                    }
+                }
+            }
+        }
     }
 
     [Fact]

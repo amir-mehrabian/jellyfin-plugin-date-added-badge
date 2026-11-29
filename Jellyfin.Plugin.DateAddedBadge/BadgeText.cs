@@ -8,7 +8,7 @@ namespace Jellyfin.Plugin.DateAddedBadge;
 public static class BadgeText
 {
     /// <summary>
-    /// Gets the text to draw for an item, or null when the item should not have a badge.
+    /// Gets the text to draw for an item, one line each for the date and the duration, or null when the item should not have a badge.
     /// </summary>
     public static string? For(BaseItem? item, PluginConfiguration? config)
     {
@@ -17,7 +17,25 @@ public static class BadgeText
             return null;
         }
 
-        return Format(item.DateCreated, config.DateFormat, TimeZoneInfo.Local);
+        var date = Format(item.DateCreated, config.DateFormat, TimeZoneInfo.Local);
+
+        // On shows and seasons the run time is at best a typical episode, not the length of a file.
+        var duration = config.ShowDuration && item is Video ? FormatDuration(item.RunTimeTicks) : null;
+        return date is null || duration is null ? date ?? duration : date + "\n" + duration;
+    }
+
+    public static string? FormatDuration(long? ticks)
+    {
+        // Nothing real is 100 hours long, and it would not fit.
+        if (ticks is not > 0 || ticks >= 100 * TimeSpan.TicksPerHour)
+        {
+            return null;
+        }
+
+        var minutes = Math.Max(1, (long)Math.Round(ticks.Value / (double)TimeSpan.TicksPerMinute, MidpointRounding.AwayFromZero));
+        return minutes < 60
+            ? string.Create(CultureInfo.InvariantCulture, $"{minutes}m")
+            : string.Create(CultureInfo.InvariantCulture, $"{minutes / 60}h {minutes % 60}m");
     }
 
     public static string? Format(DateTime dateCreated, BadgeDateFormat format, TimeZoneInfo zone)

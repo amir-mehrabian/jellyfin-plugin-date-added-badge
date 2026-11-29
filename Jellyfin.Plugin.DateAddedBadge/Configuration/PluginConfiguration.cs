@@ -52,6 +52,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Gets or sets a value indicating whether any badge is drawn at all.</summary>
     public bool Enabled { get; set; } = true;
 
+    /// <summary>Gets or sets a value indicating whether the duration is drawn under the date.</summary>
+    public bool ShowDuration { get; set; } = true;
+
     public bool ShowOnMovies { get; set; } = true;
 
     public bool ShowOnSeries { get; set; } = true;

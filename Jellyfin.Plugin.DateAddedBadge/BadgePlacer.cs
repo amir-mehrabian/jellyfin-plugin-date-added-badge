@@ -12,14 +12,14 @@ public static class BadgePlacer
     private const int MaxAnalysisWidth = 600;
 
     // Below this the preferred spot is fine as it is.
-    private const double ClearEnough = 0.07;
+    private const double ClearEnough = 0.1;
 
     // Moving has to be worth it, so that texture alone does not scatter the badges.
     private const double MinimumGain = 0.06;
 
     // Half the width of the strokes to look for, on the analysis copy, and the contrast at which they start to count.
     // Wide marks are mostly clothes and faces, so only stark ones are taken for a title.
-    private static readonly (int Distance, float Threshold)[] _strokes = [(2, 25f), (4, 25f), (6, 25f), (10, 110f), (14, 110f)];
+    private static readonly (int Distance, float Threshold)[] _strokes = [(2, 25f), (4, 25f), (6, 25f), (10, 70f), (14, 70f)];
 
     /// <summary>
     /// Returns the top left corner for the badge, in pixels of the bitmap.
@@ -39,13 +39,24 @@ public static class BadgePlacer
         var startX = (preferred.Left - region.Left) / region.Width;
         var startY = (preferred.Top - region.Top) / region.Height;
 
+        // The worst quarter counts as much as the whole, or a title under one end of the badge would be averaged away.
         double Busy(float x, float y)
+        {
+            var halfWidth = boxWidth / 2;
+            var halfHeight = boxHeight / 2;
+            var worst = Math.Max(
+                Math.Max(Mean(x, y, halfWidth, halfHeight), Mean(x + halfWidth, y, halfWidth, halfHeight)),
+                Math.Max(Mean(x, y + halfHeight, halfWidth, halfHeight), Mean(x + halfWidth, y + halfHeight, halfWidth, halfHeight)));
+            return (Mean(x, y, boxWidth, boxHeight) + worst) / 2;
+        }
+
+        double Mean(float x, float y, float w, float h)
         {
             // A little air around the badge.
             var x0 = Math.Clamp((int)((x - 0.015f) * width), 0, width - 1);
             var y0 = Math.Clamp((int)((y - 0.01f) * height), 0, height - 1);
-            var x1 = Math.Clamp((int)((x + boxWidth + 0.015f) * width), x0 + 1, width);
-            var y1 = Math.Clamp((int)((y + boxHeight + 0.01f) * height), y0 + 1, height);
+            var x1 = Math.Clamp((int)((x + w + 0.015f) * width), x0 + 1, width);
+            var y1 = Math.Clamp((int)((y + h + 0.01f) * height), y0 + 1, height);
             var stride = width + 1;
             var sum = detail[(y1 * stride) + x1] - detail[(y0 * stride) + x1] - detail[(y1 * stride) + x0] + detail[(y0 * stride) + x0];
             return sum / ((x1 - x0) * (y1 - y0));
@@ -94,7 +105,7 @@ public static class BadgePlacer
         // The top corners hold watched and favourite icons in most clients. A badge that is not too wide fits between them.
         if (atBottom && boxWidth <= 0.55f)
         {
-            Consider(centreX, 0.03f, 0.07);
+            Consider(centreX, 0.03f, 0.1);
         }
 
         return new SKPoint(region.Left + (bestX * region.Width), region.Top + (bestY * region.Height));
@@ -114,12 +125,6 @@ public static class BadgePlacer
         }
 
         var pixels = small.GetPixelSpan();
-        var luminance = new float[width * height];
-        for (var i = 0; i < luminance.Length; i++)
-        {
-            luminance[i] = (0.299f * pixels[i * 4]) + (0.587f * pixels[(i * 4) + 1]) + (0.114f * pixels[(i * 4) + 2]);
-        }
-
         var sums = new double[(width + 1) * (height + 1)];
         for (var y = 0; y < height; y++)
         {
@@ -132,12 +137,12 @@ public static class BadgePlacer
                 {
                     if (x >= distance && x < width - distance)
                     {
-                        strength = Math.Max(strength, Contrast(luminance[at - distance], luminance[at], luminance[at + distance]) - threshold);
+                        strength = Math.Max(strength, Contrast(pixels, at - distance, at, at + distance) - threshold);
                     }
 
                     if (y >= distance && y < height - distance)
                     {
-                        strength = Math.Max(strength, Contrast(luminance[at - (distance * width)], luminance[at], luminance[at + (distance * width)]) - threshold);
+                        strength = Math.Max(strength, Contrast(pixels, at - (distance * width), at, at + (distance * width)) - threshold);
                     }
                 }
 
@@ -149,11 +154,24 @@ public static class BadgePlacer
         return sums;
     }
 
-    /// <summary>How much a pixel stands out from both neighbours in the same direction; 0 on a plain edge.</summary>
-    private static float Contrast(float before, float pixel, float after)
+    /// <summary>
+    /// How much a pixel stands out from both neighbours in the same direction; 0 on a plain edge. Each colour is
+    /// compared on its own, because coloured titles can be as dark as what is behind them.
+    /// </summary>
+    private static float Contrast(ReadOnlySpan<byte> pixels, int before, int at, int after)
     {
-        var a = pixel - before;
-        var b = pixel - after;
-        return a * b > 0 ? Math.Min(Math.Abs(a), Math.Abs(b)) : 0f;
+        var most = 0;
+        for (var channel = 0; channel < 3; channel++)
+        {
+            var pixel = pixels[(at * 4) + channel];
+            var a = pixel - pixels[(before * 4) + channel];
+            var b = pixel - pixels[(after * 4) + channel];
+            if (a * b > 0)
+            {
+                most = Math.Max(most, Math.Min(Math.Abs(a), Math.Abs(b)));
+            }
+        }
+
+        return most;
     }
 }

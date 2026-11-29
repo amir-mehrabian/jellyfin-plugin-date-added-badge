@@ -7,7 +7,8 @@
         <div class="content-primary">
             <h2>Date Added Badge</h2>
             <form id="DateAddedBadgeForm">
-                <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="Enabled" /><span>Show date badges</span></label>
+                <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="Enabled" /><span>Show badges</span></label>
+                <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="ShowDuration" /><span>Show duration (movies, episodes and other videos)</span></label>
                 <h3>Show on</h3>
                 <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="ShowOnMovies" /><span>Movies</span></label>
                 <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="ShowOnSeries" /><span>Shows</span></label>
@@ -60,7 +61,7 @@
     <script type="text/javascript">
         (function () {
             var pluginId = '7d0f4f0e-6c0b-4a35-9b0b-3f6a1c8e52d4';
-            var checkboxes = ['Enabled', 'ShowOnMovies', 'ShowOnSeries', 'ShowOnSeasons', 'ShowOnEpisodes', 'ShowOnOtherVideos'];
+            var checkboxes = ['Enabled', 'ShowDuration', 'ShowOnMovies', 'ShowOnSeries', 'ShowOnSeasons', 'ShowOnEpisodes', 'ShowOnOtherVideos'];
             var selects = ['DateFormat', 'Style', 'Placement', 'Corner', 'Size'];
             var page = document.querySelector('#DateAddedBadgePage');
 
