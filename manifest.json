@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.2.0.0",
+        "changelog": "New: the duration, such as 2h 5m, under the date on movies, episodes and other videos. On by default; turn off Show duration to hide it.\nChanged: smart placement also notices coloured titles and partial overlaps, so some badges move to a different spot. Set Placement to Fixed to keep them in the corner.",
+        "targetAbi": "12.3.0.0",
+        "sourceUrl": "https://github.com/amir-mehrabian/jellyfin-plugin-date-added-badge/releases/download/v1.2.0.0/date-added-badge_1.2.0.0.zip",
+        "checksum": "dc1cf5bf66de82e5a4c5203f218e5044",
+        "timestamp": "2026-11-29T06:33:32Z"
+      },
+      {
         "version": "1.1.0.0",
         "changelog": "New: white text with a black outline, and smart placement that tries to keep the date off poster text. Both are now the defaults; set Style to Box and Placement to Fixed for the previous look.\nNew: a Show date badges switch that turns badges off without a restart.",
         "targetAbi": "12.3.0.0",
