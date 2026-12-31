@@ -55,6 +55,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Gets or sets a value indicating whether the duration is drawn under the date.</summary>
     public bool ShowDuration { get; set; } = true;
 
+    /// <summary>Gets or sets a value indicating whether the size of the file is drawn under the duration.</summary>
+    public bool ShowFileSize { get; set; } = true;
+
     public bool ShowOnMovies { get; set; } = true;
 
     public bool ShowOnSeries { get; set; } = true;

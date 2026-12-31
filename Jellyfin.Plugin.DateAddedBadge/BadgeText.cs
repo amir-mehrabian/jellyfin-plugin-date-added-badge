@@ -8,7 +8,7 @@ namespace Jellyfin.Plugin.DateAddedBadge;
 public static class BadgeText
 {
     /// <summary>
-    /// Gets the text to draw for an item, one line each for the date and the duration, or null when the item should not have a badge.
+    /// Gets the text to draw for an item, one line each for the date, the duration and the file size, or null when the item should not have a badge.
     /// </summary>
     public static string? For(BaseItem? item, PluginConfiguration? config)
     {
@@ -19,9 +19,32 @@ public static class BadgeText
 
         var date = Format(item.DateCreated, config.DateFormat, TimeZoneInfo.Local);
 
-        // On shows and seasons the run time is at best a typical episode, not the length of a file.
+        // On shows and seasons the run time is at best a typical episode, not the length of a file, and there is no one file to size.
         var duration = config.ShowDuration && item is Video ? FormatDuration(item.RunTimeTicks) : null;
-        return date is null || duration is null ? date ?? duration : date + "\n" + duration;
+
+        // The size Jellyfin stored at its last scan. Asking the disk here would touch it for every poster in every list.
+        var size = config.ShowFileSize && item is Video ? FormatSize(item.Size) : null;
+        var lines = string.Join('\n', new[] { date, duration, size }.Where(line => line is not null));
+        return lines.Length == 0 ? null : lines;
+    }
+
+    public static string? FormatSize(long? bytes)
+    {
+        const double Mebibyte = 1024 * 1024;
+
+        // Anything smaller is a link to a stream or a placeholder, not a video.
+        if (bytes is not >= (long)Mebibyte)
+        {
+            return null;
+        }
+
+        // Move up a unit where rounding would otherwise give 1024 of the smaller one.
+        var mebibytes = bytes.Value / Mebibyte;
+        return mebibytes < 1023.5
+            ? string.Create(CultureInfo.InvariantCulture, $"{mebibytes:0} MiB")
+            : mebibytes < 1023.95 * 1024
+                ? string.Create(CultureInfo.InvariantCulture, $"{mebibytes / 1024:0.0} GiB")
+                : string.Create(CultureInfo.InvariantCulture, $"{mebibytes / 1024 / 1024:0.0} TiB");
     }
 
     public static string? FormatDuration(long? ticks)

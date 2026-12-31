@@ -1,6 +1,6 @@
 # Date Added Badge for Jellyfin
 
-Shows the date an item was added to your library on its poster, for example `11/28/26`, and how long it is, for example `2h 5m`.
+Shows the date an item was added to your library on its poster, for example `11/28/26`, how long it is, for example `2h 5m`, and how big the file is, for example `20.4 GiB`.
 
 The badge is drawn by the server as the poster is sent, so it appears in clients that use server images, including the web client and the Android TV app, without changing those clients. Your poster files are never modified.
 
@@ -20,6 +20,7 @@ Requires Jellyfin 12.3. Built and tested against 12.3.0.
 |---|---|
 | Show badges | On. Turn off to serve every poster without a badge, no restart needed |
 | Show duration | On. Adds a line such as `2h 5m` to movies, episodes and other videos |
+| Show file size | On. Adds a line such as `20.4 GiB` to movies, episodes and other videos |
 | Show on | Movies, shows, seasons (episodes and other videos are optional) |
 | Date format | `11/28/26` (also `28/11/26` and `2026-11-28`) |
 | Style | White with a black outline (also white on a dark box) |
@@ -31,8 +32,9 @@ Requires Jellyfin 12.3. Built and tested against 12.3.0.
 
 - The date is Jellyfin's own **Date added**, shown in the server's time zone (in Docker, set `TZ`). Whether that is the file date or the scan date depends on your library settings.
 - A show's date is the show's own date added, not its newest episode's. With file dates enabled, Jellyfin may move it when the folder changes.
-- Items with a placeholder date (before 1971) get no date, only the duration if there is one.
+- Items with a placeholder date (before 1971) get no date, only the duration and size if there are any.
 - The duration is that of the item's main file. Shows and seasons have none.
+- The size is also that of the main file, as Jellyfin stored it at its last scan, so a replaced file shows its old size until then. It is in units of 1024, like Radarr and Sonarr. Files under 1 MiB, such as `.strm` links, get none.
 - The image tag changes with the badge, so clients fetch the new poster when the date or settings change. A screen that is already open may need a refresh.
 - Badged copies are stored in Jellyfin's cache folder, which Jellyfin cleans up itself.
 - Smart placement looks for busy detail. It does not read text or recognise faces, so it can occasionally miss or move for no reason.

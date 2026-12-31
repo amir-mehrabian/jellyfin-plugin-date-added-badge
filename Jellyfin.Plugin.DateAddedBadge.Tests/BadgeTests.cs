@@ -133,6 +133,7 @@ public sealed class BadgeTests : IDisposable
     [InlineData("/-")]
     [InlineData("hm 1")]
     [InlineData("11/28/26\n2h 5m")]
+    [InlineData("1.2 MiB\n3.4 GiB\n5.6 TiB")]
     public void EveryGlyphParses(string text)
     {
         var path = WriteImage(SKEncodedImageFormat.Png, 400, 600);
@@ -436,6 +437,7 @@ public sealed class BadgeTests : IDisposable
         var serializer = new System.Xml.Serialization.XmlSerializer(typeof(PluginConfiguration));
         var config = (PluginConfiguration)serializer.Deserialize(new StringReader("<PluginConfiguration><Corner>TopLeft</Corner></PluginConfiguration>"))!;
         Assert.True(config.Enabled);
+        Assert.True(config.ShowFileSize);
         Assert.Equal((BadgeCorner.TopLeft, BadgeStyle.Outline, BadgePlacement.Smart), (config.Corner, config.Style, config.Placement));
     }
 
@@ -503,6 +505,8 @@ public sealed class BadgeTests : IDisposable
     [InlineData("11/28/26\n11h 40m")]
     [InlineData("2026-11-28\n100h 59m")]
     [InlineData("9m")]
+    [InlineData("11/28/26\n2h 5m\n20.4 GiB")]
+    [InlineData("2026-11-28\n11h 40m\n1000.4 GiB")]
     public void LinesStayInsideTheImage(string text)
     {
         foreach (var (width, height) in new[] { (400, 600), (640, 360), (60, 90), (1000, 100), (30, 600) })
@@ -529,6 +533,74 @@ public sealed class BadgeTests : IDisposable
                 }
             }
         }
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(0L, null)]
+    [InlineData(-1L, null)]
+    [InlineData((1L << 20) - 1, null)]
+    [InlineData(1L << 20, "1 MiB")]
+    [InlineData(651_700_000L, "622 MiB")]
+    [InlineData((1L << 30) - 1, "1.0 GiB")]
+    [InlineData(1L << 30, "1.0 GiB")]
+    [InlineData(21_888_045_702L, "20.4 GiB")]
+    [InlineData((1L << 40) - 1, "1.0 TiB")]
+    [InlineData(1L << 40, "1.0 TiB")]
+    public void SizeFormat(long? bytes, string? expected) => Assert.Equal(expected, BadgeText.FormatSize(bytes));
+
+    [Fact]
+    public void SizeOnlyOnFilesAndOnlyWhenOn()
+    {
+        const long Bytes = 21_888_045_702;
+        var ticks = TimeSpan.FromMinutes(125).Ticks;
+        var movie = new Movie { DateCreated = _added, RunTimeTicks = ticks, Size = Bytes };
+        Assert.EndsWith("\n2h 5m\n20.4 GiB", BadgeText.For(movie, _config));
+        Assert.DoesNotContain("\n", BadgeText.For(new Series { DateCreated = _added, Size = Bytes }, _config));
+        Assert.DoesNotContain("\n", BadgeText.For(new Season { DateCreated = _added, Size = Bytes }, _config));
+        Assert.Equal("20.4 GiB", BadgeText.For(new Movie { Size = Bytes }, _config));
+        _config.ShowOnEpisodes = true;
+        Assert.EndsWith("\n20.4 GiB", BadgeText.For(new Episode { DateCreated = _added, Size = Bytes }, _config));
+
+        using var processor = Create();
+        var image = new ItemImageInfo { Type = ImageType.Primary, Path = "p" };
+        var tag = processor.GetImageCacheTag(movie, image);
+        movie.Size *= 2;
+        Assert.NotEqual(tag, processor.GetImageCacheTag(movie, image));
+        _config.ShowFileSize = false;
+        Assert.EndsWith("\n2h 5m", BadgeText.For(movie, _config));
+        Assert.Null(BadgeText.For(new Movie { Size = Bytes }, _config));
+    }
+
+    // Slashes reach past the line, so use a date without them.
+    [Theory]
+    [InlineData("2026-11-28")]
+    [InlineData("2026-11-28\n2h 5m")]
+    [InlineData("2026-11-28\n2h 5m\n20.4 GiB")]
+    public void TextIsCentredVerticallyInTheBox(string text)
+    {
+        var path = WriteImage(SKEncodedImageFormat.Png, 1000, 1500);
+        var bytes = BadgeRenderer.Render(path, text, SKEncodedImageFormat.Png, 90, new() { Placement = BadgePlacement.Fixed, Style = BadgeStyle.Box }, false);
+        using var bitmap = SKBitmap.Decode(bytes);
+        int boxTop = 1500, boxBottom = -1, textTop = 1500, textBottom = -1;
+        for (var y = 0; y < 1500; y++)
+        {
+            for (var x = 0; x < 1000; x++)
+            {
+                var red = bitmap.GetPixel(x, y).Red;
+                if (red is < 60 or > 200)
+                {
+                    (boxTop, boxBottom) = (Math.Min(boxTop, y), Math.Max(boxBottom, y));
+                }
+
+                if (red > 200)
+                {
+                    (textTop, textBottom) = (Math.Min(textTop, y), Math.Max(textBottom, y));
+                }
+            }
+        }
+
+        Assert.InRange(textTop - boxTop - (boxBottom - textBottom), -4, 4);
     }
 
     [Fact]

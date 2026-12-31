@@ -36,6 +36,12 @@ public static class BadgeRenderer
         ['-'] = (3.5f, "M0 5 L3.5 5"),
         ['h'] = (5f, "M0 0 L0 10 M0 6.4 C0.5 4.8 1.5 4 2.7 4 C4.2 4 5 5 5 6.6 L5 10"),
         ['m'] = (8f, "M0 4 L0 10 M0 6.2 C0.4 4.8 1.2 4 2.2 4 C3.4 4 4 4.8 4 6.2 L4 10 M4 6.2 C4.4 4.8 5.2 4 6.2 4 C7.4 4 8 4.8 8 6.2 L8 10"),
+        ['.'] = (0.8f, "M0.4 9.8 L0.4 10"),
+        ['i'] = (0.8f, "M0.4 4 L0.4 10 M0.4 0.8 L0.4 1"),
+        ['B'] = (5.8f, "M0 0 L0 10 L3 10 C4.8 10 5.8 8.9 5.8 7.3 C5.8 5.7 4.8 4.7 3 4.7 L0 4.7 M0 0 L2.8 0 C4.4 0 5.3 0.9 5.3 2.3 C5.3 3.8 4.4 4.7 2.8 4.7"),
+        ['G'] = (6.6f, "M6.2 2.2 C5.6 0.8 4.6 0 3.4 0 C1.3 0 0 2 0 5 C0 8 1.3 10 3.4 10 C5.3 10 6.6 8.6 6.6 6.4 L6.6 5.4 L3.8 5.4"),
+        ['M'] = (7f, "M0 10 L0 0 L3.5 6 L7 0 L7 10"),
+        ['T'] = (6f, "M0 0 L6 0 M3 0 L3 10"),
         [' '] = (1f, string.Empty)
     };
 
@@ -141,16 +147,17 @@ public static class BadgeRenderer
         var corner = config.Corner;
         var lines = text.Split('\n');
 
-        // The second line is secondary: smaller, so the badge covers less of the poster.
+        // The lines after the first are secondary: smaller, so the badge covers less of the poster.
         float LineScale(int line) => line == 0 ? 1f : SecondLineScale;
+        float LineTop(int line) => line == 0 ? 0f : GlyphHeight + LineSpacing + ((line - 1) * ((GlyphHeight * SecondLineScale) + LineSpacing));
         var textWidth = lines.Select((line, i) => LineWidth(line) * LineScale(i)).Max();
 
         const float PadX = 4f;
         const float PadY = 3.6f;
         var boxWidth = textWidth + (2 * PadX);
-        var boxHeight = GlyphHeight + ((lines.Length - 1) * ((GlyphHeight * SecondLineScale) + LineSpacing)) + (2 * PadY);
+        var boxHeight = LineTop(lines.Length - 1) + (GlyphHeight * LineScale(lines.Length - 1)) + (2 * PadY);
 
-        // A duration on its own is drawn at the size of a date, not stretched to the width of one.
+        // A duration or size on its own is drawn at the size of a date, not stretched to the width of one.
         var sizingWidth = Math.Max(boxWidth, LineWidth("00/00/00") + (2 * PadX));
 
         // Measure against a 2:3 poster so landscape images get a badge of similar height.
@@ -219,7 +226,7 @@ public static class BadgeRenderer
         for (var i = 0; i < lines.Length; i++)
         {
             canvas.Save();
-            canvas.Translate((textWidth - (LineWidth(lines[i]) * LineScale(i))) * align, i * (GlyphHeight + LineSpacing));
+            canvas.Translate((textWidth - (LineWidth(lines[i]) * LineScale(i))) * align, LineTop(i));
             canvas.Scale(LineScale(i));
             foreach (var c in lines[i])
             {
